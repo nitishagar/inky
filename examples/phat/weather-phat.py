@@ -7,6 +7,8 @@ import os
 import time
 from sys import exit
 
+import yfinance as yf
+
 from font_fredoka_one import FredokaOne
 from PIL import Image, ImageDraw, ImageFont
 
@@ -87,7 +89,32 @@ def get_weather(address):
         return weather
 
 
-def create_mask(source, mask=(WHITE, BLACK, inky_display.RED)):
+# Query yfinance to get GoDaddy stock price
+def get_stock_price(ticker="GDDY"):
+    """Fetch current stock price and percentage change for given ticker"""
+    stock_data = {}
+    try:
+        ticker_obj = yf.Ticker(ticker)
+        info = ticker_obj.info
+
+        current_price = info.get('currentPrice', info.get('regularMarketPrice', 0))
+        previous_close = info.get('previousClose', 0)
+
+        if current_price and previous_close:
+            change = current_price - previous_close
+            change_percent = (change / previous_close) * 100
+            stock_data["price"] = current_price
+            stock_data["change_percent"] = change_percent
+
+    except Exception as e:
+        print(f"Warning: Could not fetch stock price: {e}")
+        stock_data["price"] = 0.0
+        stock_data["change_percent"] = 0.0
+
+    return stock_data
+
+
+def create_mask(source, mask=(WHITE, BLACK)):
     """Create a transparency mask.
 
     Takes a paletized source image and converts it into a mask
@@ -129,14 +156,19 @@ icon_map = {
 }
 
 # Placeholder variables
-windspeed = 0.0
+stock_price = 0.0
+stock_change_percent = 0.0
 temperature = 0.0
 weather_icon = None
 
 if weather:
     temperature = weather["temperature"]
-    windspeed = weather["windspeed"]
     weathercode = weather["weathercode"]
+
+    # Get stock price data
+    stock_data = get_stock_price("GDDY")
+    stock_price = stock_data.get("price", 0.0)
+    stock_change_percent = stock_data.get("change_percent", 0.0)
 
     for icon in icon_map:
         if weathercode in icon_map[icon]:
@@ -172,17 +204,17 @@ datetime = time.strftime("%d/%m %H:%M")
 draw.text((41, 12), datetime, WHITE, font=font)
 
 draw.text((72, 34), "T", WHITE, font=font)
-draw.text((92, 34), "{}°C".format(temperature), WHITE if temperature < WARNING_TEMP else inky_display.RED, font=font)
+draw.text((92, 34), "{}°C".format(temperature), BLACK, font=font)
 
-draw.text((72, 58), "W", WHITE, font=font)
-draw.text((92, 58), "{}kmh".format(windspeed), WHITE, font=font)
+draw.text((72, 58), "$", WHITE, font=font)
+draw.text((92, 58), "${:.2f} {:+.1f}%".format(stock_price, stock_change_percent), WHITE, font=font)
 
 # Draw the current weather icon over the backdrop
 if weather_icon is not None:
     img.paste(icons[weather_icon], (28, 36), masks[weather_icon])
 
 else:
-    draw.text((28, 36), "?", inky_display.RED, font=font)
+    draw.text((28, 36), "?", BLACK, font=font)
 
 # Display the weather data on Inky pHAT
 inky_display.set_image(img)
